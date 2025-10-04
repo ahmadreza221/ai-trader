@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>داشبورد زنده - ربات معامله‌گر AI</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #121212; color: #e0e0e0; padding: 20px; }
+        .container { max-width: 1200px; margin: auto; }
+        h1 { text-align: center; color: #BB86FC; }
+        .status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-top: 20px; }
+        .card { background: #1e1e1e; padding: 20px; border-radius: 8px; border-left: 5px solid #03DAC6; }
+        .card h2 { margin-top: 0; font-size: 1.2em; color: #03DAC6; }
+        .card p { font-size: 1.5em; margin: 10px 0 0; }
+        #live-candles { margin-top: 30px; }
+        #live-candles h2 { color: #BB86FC; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 12px; text-align: right; border-bottom: 1px solid #333; }
+        thead { background: #333; }
+        tbody tr:nth-child(even) { background: #2c2c2c; }
+        .new-row { animation: fadeIn 0.5s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📊 داشبورد زنده ربات معامله‌گر</h1>
+        
+        <div class="status-grid">
+            <div class="card">
+                <h2>وضعیت سیستم</h2>
+                <p id="system-status">در حال اتصال...</p>
+            </div>
+            <div class="card">
+                <h2>آخرین سیگنال</h2>
+                <p id="last-signal">--</p>
+            </div>
+            <div class="card">
+                <h2>تعداد کل کندل‌ها</h2>
+                <p id="candle-count">0</p>
+            </div>
+        </div>
+
+        <div id="live-candles">
+            <h2>🕯️ کندل‌های زنده</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>زمان</th>
+                        <th>صرافی</th>
+                        <th>قیمت باز شدن</th>
+                        <th>بالاترین</th>
+                        <th>پایین‌ترین</th>
+                        <th>قیمت بسته شدن</th>
+                        <th>حجم</th>
+                    </tr>
+                </thead>
+                <tbody id="candles-tbody">
+                    <!-- Data will be inserted here by JavaScript -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        const candlesTbody = document.getElementById('candles-tbody');
+        const systemStatusEl = document.getElementById('system-status');
+        const lastSignalEl = document.getElementById('last-signal');
+        const candleCountEl = document.getElementById('candle-count');
+        let totalCandles = 0;
+
+        socket.on('connect', () => {
+            console.log('Connected to server!');
+            systemStatusEl.textContent = 'آنلاین ✅';
+            systemStatusEl.style.color = '#03DAC6';
+        });
+
+        socket.on('disconnect', () => {
+            console.log('Disconnected from server!');
+            systemStatusEl.textContent = 'آفلاین ❌';
+            systemStatusEl.style.color = '#CF6679';
+        });
+
+        socket.on('new-candle', (candle) => {
+            console.log('New candle received:', candle);
+            const newRow = document.createElement('tr');
+            newRow.className = 'new-row';
+            
+            newRow.innerHTML = `
+                <td>${new Date(candle.open_time * 1000).toLocaleString('fa-IR')}</td>
+                <td>${candle.source}</td>
+                <td>${parseFloat(candle.open_price).toFixed(2)}</td>
+                <td>${parseFloat(candle.high_price).toFixed(2)}</td>
+                <td>${parseFloat(candle.low_price).toFixed(2)}</td>
+                <td>${parseFloat(candle.close_price).toFixed(2)}</td>
+                <td>${parseFloat(candle.volume).toFixed(2)}</td>
+            `;
+            
+            candlesTbody.prepend(newRow);
+
+            // Keep the table size manageable
+            if (candlesTbody.rows.length > 50) {
+                candlesTbody.deleteRow(candlesTbody.rows.length - 1);
+            }
+
+            // Update stats
+            totalCandles++;
+            candleCountEl.textContent = totalCandles.toLocaleString('fa-IR');
+        });
+
+        socket.on('new-signal', (signal) => {
+            console.log('New signal received:', signal);
+            lastSignalEl.textContent = `${signal.decision} @ ${signal.entry_price.toFixed(2)}`;
+            if(signal.decision.toLowerCase() === 'buy') {
+                lastSignalEl.style.color = '#03DAC6';
+            } else {
+                lastSignalEl.style.color = '#CF6679';
+            }
+        });
+
+        async function fetchInitialStats() {
+            try {
+                const response = await fetch('/stats');
+                const stats = await response.json();
+                totalCandles = stats.candleCount;
+                candleCountEl.textContent = totalCandles.toLocaleString('fa-IR');
+                if (stats.lastSignal) {
+                    lastSignalEl.textContent = `${stats.lastSignal.decision} @ ${parseFloat(stats.lastSignal.entry_price).toFixed(2)}`;
+                    if(stats.lastSignal.decision.toLowerCase() === 'buy') {
+                        lastSignalEl.style.color = '#03DAC6';
+                    } else {
+                        lastSignalEl.style.color = '#CF6679';
+                    }
+                }
+            } catch (err) {
+                console.error("Could not fetch initial stats", err);
+            }
+        }
+
+        fetchInitialStats();
+
+    </script>
+</body>
+</html>

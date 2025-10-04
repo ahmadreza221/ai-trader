@@ -1,0 +1,36 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:14
+    container_name: trading_ai_db
+    environment:
+      POSTGRES_DB: trading_ai
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    restart: always
+
+  backend:
+    build: ./backend
+    container_name: trading_ai_backend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - postgres
+    environment:
+      DATABASE_URL: postgresql://user:password@postgres:5432/trading_ai
+      BYBIT_API_KEY: "YOUR_BYBIT_API_KEY"
+      BYBIT_API_SECRET: "YOUR_BYBIT_API_SECRET"
+      OPENAI_API_KEY: "YOUR_OPENAI_API_KEY_HERE"
+      TELEGRAM_BOT_TOKEN: "YOUR_TELEGRAM_BOT_TOKEN"
+      TELEGRAM_OWNER_ID: "YOUR_TELEGRAM_OWNER_ID"
+    restart: always
+
+volumes:
+  postgres_data:
+
